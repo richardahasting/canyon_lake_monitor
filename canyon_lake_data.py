@@ -103,8 +103,15 @@ class CanyonLakeMonitor:
             logger.warning("Failed to fetch Spring Branch river flow: %s", e)
         return None
 
+    def fetch_current_elevation(self) -> Optional[float]:
+        """Latest lake elevation in feet, or None if USGS has no usable reading."""
+        data = self.fetch_current_data()
+        level = self.parse_water_level(data) if data else None
+        # USGS reports -999999 when the sensor has no data
+        return level if level and level > 0 else None
+
     def get_lake_status(self) -> Dict:
-        """Get comprehensive lake status"""
+        """Get comprehensive lake status, straight from USGS"""
         data = self.fetch_current_data()
         
         if not data:
@@ -120,7 +127,13 @@ class CanyonLakeMonitor:
                 'status': 'error',
                 'message': 'Unable to parse water level data'
             }
-        
+
+        return self.build_lake_status(current_elevation, self.fetch_current_river_flow(),
+                                      datetime.now())
+
+    def build_lake_status(self, current_elevation: float, river: Optional[Dict],
+                          fetched_at: datetime) -> Dict:
+        """Status payload for readings that were fetched at `fetched_at`."""
         percentage_full = self.calculate_percentage_full(current_elevation)
         
         # Determine status category - adjusted thresholds
@@ -137,11 +150,9 @@ class CanyonLakeMonitor:
         else:
             status_category = 'critical'
         
-        river = self.fetch_current_river_flow()
-
         return {
             'status': 'success',
-            'timestamp': datetime.now().isoformat(),
+            'timestamp': fetched_at.isoformat(),
             'river_flow_cfs': river['cfs'] if river else None,
             'river_flow_time': river['timestamp'] if river else None,
             'elevation': current_elevation,

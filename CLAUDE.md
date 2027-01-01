@@ -115,8 +115,8 @@ Error responses return JSON with `status: 'error'` and descriptive `message` fie
 
 ## Important Implementation Details
 
-- **No Database**: All data is fetched in real-time from USGS APIs
-- **No Caching**: Each API call results in fresh USGS data fetch (consider adding caching for production)
+- **No Database**: All data comes from the USGS and weather.gov APIs
+- **Hourly USGS cache** (`data_cache.py`): a background thread refetches every USGS series once an hour; routes serve the saved copy. Failed fetches keep the last good data (up to 6 hours) and retry in 5 minutes. Weather, moon and day/night are live. The cache is in memory, so a restart starts it empty.
 - **Percentage Calculation**: Linear interpolation between empty (860 ft) and conservation pool (909 ft)
 - **Debug Mode**: Currently set to `debug=False` in app.py
 - **Port Configuration**: Runs on port 8081 (not the default Flask 5000)

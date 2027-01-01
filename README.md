@@ -159,8 +159,8 @@ ALLOWED_ANALYTICS_IPS = [
   - ipaddress (IP access control)
 
 ### Data Update Intervals
-- **USGS lake data**: Real-time (typically 15-60 minute intervals)
-- **USGS river flow**: Real-time (15-minute intervals, aggregated to 12-hour periods)
+- **USGS lake data**: Fetched once an hour in the background
+- **USGS river flow**: Fetched once an hour (15-minute readings, aggregated to 12-hour periods)
 - **Weather data**: On-demand from weather.gov API
 - **Page auto-refresh**: Every 5 minutes
 

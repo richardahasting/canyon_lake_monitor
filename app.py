@@ -3,6 +3,7 @@ import logging.handlers
 from flask import Flask, jsonify, render_template, request, abort
 from canyon_lake_data import CanyonLakeMonitor
 from bot_detector import detect_bot
+from data_cache import DataCache
 import os
 import json
 import threading
@@ -242,17 +243,40 @@ def contact():
 def privacy():
     return render_template('privacy.html')
 
-@app.route('/api/status')
-def get_status():
-    status = monitor.get_lake_status()
-    return jsonify(status)
-
 # Chart ranges offered by /chart (issue #11). Restricting to a fixed set
 # keeps the USGS query load predictable and the parameter un-abusable.
 ALLOWED_HISTORY_DAYS = {30, 90, 365}
 # The instantaneous-values (iv) flow endpoint returns ~96 readings/day, so a
 # year would be ~35k points per request; cap the flow series at 90 days.
 MAX_FLOW_DAYS = 90
+
+def _history_loader(days):
+    return lambda: (monitor.fetch_historical_data(days) or {}).get('lake_data')
+
+def _flow_loader(days):
+    return lambda: monitor.fetch_river_flow_12hr(days)
+
+# Every USGS series the site shows, refetched hourly (issue #28). Ordered so
+# that after a restart the front page's data is ready first.
+usgs_cache = DataCache({
+    'elevation': lambda: monitor.fetch_current_elevation(),
+    'river': lambda: monitor.fetch_current_river_flow(),
+    **{('history', d): _history_loader(d) for d in sorted(ALLOWED_HISTORY_DAYS)},
+    **{('flow', d): _flow_loader(d)
+       for d in sorted({min(d, MAX_FLOW_DAYS) for d in ALLOWED_HISTORY_DAYS})},
+})
+
+@app.route('/api/status')
+def get_status():
+    elevation, fetched_at = usgs_cache.get('elevation')
+    if elevation is None:
+        return jsonify({
+            'status': 'error',
+            'message': 'Unable to fetch data from USGS'
+        })
+    river, _ = usgs_cache.get('river')
+    return jsonify(monitor.build_lake_status(
+        elevation, river, datetime.fromtimestamp(fetched_at)))
 
 def requested_days(default=30):
     try:
@@ -263,11 +287,11 @@ def requested_days(default=30):
 
 @app.route('/api/history')
 def get_history():
-    historical_data = monitor.fetch_historical_data(requested_days())
-    if historical_data:
+    lake_data, _ = usgs_cache.get(('history', requested_days()))
+    if lake_data:
         return jsonify({
             'status': 'success',
-            'data': historical_data['lake_data']
+            'data': lake_data
         })
     else:
         return jsonify({
@@ -277,7 +301,7 @@ def get_history():
 
 @app.route('/api/flow-12hr')
 def get_flow_12hr():
-    flow_data = monitor.fetch_river_flow_12hr(min(requested_days(), MAX_FLOW_DAYS))
+    flow_data, _ = usgs_cache.get(('flow', min(requested_days(), MAX_FLOW_DAYS)))
     if flow_data:
         return jsonify({
             'status': 'success',
@@ -425,4 +449,5 @@ def sitemap_xml():
 if __name__ == '__main__':
     # Create templates directory if it doesn't exist
     os.makedirs('templates', exist_ok=True)
+    usgs_cache.start()
     app.run(debug=False, host='0.0.0.0', port=8081)

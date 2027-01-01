@@ -100,7 +100,7 @@
           "name": "Is Canyon Lake full?",
           "acceptedAnswer": {
             "@type": "Answer",
-            "text": "Canyon Lake is considered full when it reaches 98% or more of its conservation pool elevation (909 feet). Check the real-time water level data on this page to see the current status. The lake percentage updates hourly based on USGS monitoring data."
+            "text": "Canyon Lake is considered full when it reaches 99.9% or more of its conservation pool elevation (909 feet). Check the real-time water level data on this page to see the current status. The lake percentage updates hourly based on USGS monitoring data."
           }
         },
         {
@@ -406,7 +406,8 @@
 
             For each tier below, fill in two strings:
               hero   — the BIG answer (short, punchy: "YES!", "NOPE.", etc.)
-              status — the sentence under the gauge (a little more context)
+              status — the sentence under the gauge (a little more context);
+                       leave it "" to hide the box
 
             Tiers are checked top to bottom; the first match wins. A tier
             keyed on `minElev` compares the lake elevation in feet; `minPct`
@@ -419,8 +420,9 @@
         const LAKE_TIERS = [
             { minElev: 943, tone: 'flood', hero: 'WHOA!',    status: "Over flood stage. Mind the low crossings, y'all." },
             { minPct: 100, tone: 'yes',   hero: 'YES!',      status: "Above conservation pool." },
-            { minPct:  98, tone: 'yes',   hero: 'YES!',      status: "She's full, and that's a beautiful thing." },
-            { minPct:  90, tone: 'yes',   hero: 'YEP!',      status: "Lookin' mighty fine — near full and steady." },
+            { minPct: 99.9, tone: 'yes', hero: 'YES!',      status: "She's full, and that's a beautiful thing." },
+            { minPct:  95, tone: 'nope',  hero: 'NOT QUITE!', status: "" },
+            { minPct:  90, tone: 'nope',  hero: 'NOPE!',     status: "Needs Rain" },
             { minPct:  75, tone: 'nope',  hero: 'NOPE!',     status: "A little below comfy, but nothing to fret over yet." },
             { minPct:  60, tone: 'nope',  hero: 'NOPE!',     status: "Down noticeably — good time to ease off the sprinklers." },
             { minPct:   0, tone: 'low',   hero: "DRYIN' UP", status: "Critically low. Please conserve what you can." }
@@ -464,8 +466,9 @@
             water.style.height = Math.min(pct, 100) + '%';
             water.className = 'water ' + data.status_category;
 
-            // Update percentage
-            document.getElementById('percentage').textContent = pct.toFixed(0) + '%';
+            // Update percentage. Keep the decimal: rounding 99.6 to "100%" would
+            // contradict a NOT QUITE answer (issue #26).
+            document.getElementById('percentage').textContent = pct + '%';
 
             // Update stats
             document.getElementById('elevation').textContent = data.elevation.toFixed(2) + ' ft';
@@ -489,6 +492,7 @@
             const statusMessage = document.getElementById('status-message');
             statusMessage.className = 'status-message ' + data.status_category;
             statusMessage.textContent = tier.status;
+            statusMessage.style.display = tier.status ? '' : 'none';
 
             // Update last updated time
             const lastUpdated = new Date(data.timestamp);
